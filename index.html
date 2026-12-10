@@ -46,9 +46,9 @@ input.code{font-size:26px;letter-spacing:.4em;text-align:center;font-variant-num
 const CAT=['Carta alta','Par','Dos pares','Tercia','Corrida','Color','Full','Póker','Flor corrida','Flor imperial','Quintilla'];
 const SU='♣♦♥♠',rk=c=>c%13+2,su=c=>Math.floor(c/13),rn=r=>({11:'J',12:'Q',13:'K',14:'A'}[r]||r);
 const adv=w=>w===13?14:w===14?2:w+1;
-let S=null,prev=null,me=null,mi=-1,sel={h:null,c:null},peer=null,conn=null,room=null,myName='',mute=false;
+let S=null,prev=null,me=null,mi=-1,sel={h:null,c:null},peer=null,conn=null,room=null,myName='',mute=false,hints=true;
 let ui={mode:'home',err:'',dc:false,rules:false,name:'',code:''};
-try{mute=localStorage.getItem('vm')==='1';ui.name=localStorage.getItem('vn')||''}catch(e){}
+try{mute=localStorage.getItem('vm')==='1';hints=localStorage.getItem('vh')!=='0';ui.name=localStorage.getItem('vn')||''}catch(e){}
 function ev(h,wr){
  let w=0,n=[];h.forEach(c=>rk(c)===wr?w++:n.push(c));
  const cnt={};n.forEach(c=>cnt[rk(c)]=(cnt[rk(c)]||0)+1);
@@ -81,7 +81,7 @@ function deal(player=mi){
  const s=cl(),d=[...Array(52).keys()];
  for(let i=51;i>0;i--){const j=Math.floor(Math.random()*(i+1));[d[i],d[j]]=[d[j],d[i]]}
  s.hands=[d.slice(0,5),d.slice(5,10)];s.cv=d.slice(10,15);s.up=[false,false,false,false,false];s.stage='play';s.turn=1-s.dealer;s.tn=0;s.step='reveal';s.only=null;s.called=null;
- s.round++;if(s.round>1)s.wild=adv(s.wild);s.log='Ronda '+s.round+'. Empieza '+nm(s.turn);save(s)
+ s.round++;if(s.round>1)s.wild=adv(s.wild);s.log='Empieza '+nm(s.turn);save(s)
 }
 function again(){if(me==='guest'){if(conn&&conn.open)conn.send({type:'again'});return}save({...fresh(S.seats),stage:'ready'})}
 function act(t,player=mi,chosen=sel){
@@ -148,7 +148,7 @@ function joinRoom(){
 function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 function btn(t,f,cls){const b=el('button','btn '+(cls||''),t);b.type='button';b.onclick=f;return b}
 function card(c,o={}){const b=el('button','c');b.type='button';let k='c';
- if(o.down)k+=' bk';else{k+=(su(c)===1||su(c)===2?' rd':'')+(rk(c)===(o.wd||S.wild)?' w':'')}
+ if(o.down)k+=' bk';else{k+=(su(c)===1||su(c)===2?' rd':'')+(S.round<=1&&rk(c)===(o.wd||S.wild)?' w':'')}
  if(o.sel)k+=' s';if(o.sm)k+=' sm';if(o.an)k+=' '+o.an;b.className=k;if(o.d)b.style.animationDelay=o.d+'ms';
  if(!o.down){b.append(el('i','',rn(rk(c))),el('u','',SU[su(c)]))}
  if(o.on)b.onclick=o.on;else b.disabled=true;return b}
@@ -185,8 +185,10 @@ function lobby(A){
  const r=el('button','link',ui.rules?'Ocultar reglas':'Cómo se juega');r.type='button';r.onclick=()=>{ui.rules=!ui.rules;render()};A.append(r);
  if(ui.rules){const u=el('ol','rules');['Cada uno recibe 5 cartas y hay 5 más en el centro, boca abajo.','El comodín vale como cualquier carta. Cambia cada ronda: A, 2, 3… K, y vuelve a A.','Armen la mejor mano de póker. En tu turno cambias una carta tuya por una del centro, o pasas.','Quien no repartió destapa una carta del centro. Quien repartió destapa las 4 restantes.','Cuando creas tener la mejor mano, llama. El otro juega un último turno y se muestran las manos.','La mano más baja pierde una vida. Cada uno tiene 3.'].forEach(t=>u.append(el('li','',t)));A.append(u)}
 }
-function bar(A){const b=el('div','bar'),l=el('div','wc');l.append(el('span','','Comodín'),el('b','',rn(S.wild)));
- const r=el('div','br');r.append(el('span','mu','Ronda '+Math.max(S.round,1)));
+function tip(A,t){if(hints)A.append(el('div','hint',t))}
+function bar(A){const b=el('div','bar'),l=el('div','wc'),r=el('div','br');
+ if(S.round<=1){l.append(el('span','','Comodín'),el('b','',rn(S.wild)));r.append(el('span','mu','Ronda 1'))}
+ const h=el('button','sb'+(hints?'':' off'),'Pistas');h.type='button';h.onclick=()=>{hints=!hints;try{localStorage.setItem('vh',hints?'1':'0')}catch(e){}render()};r.append(h);
  const s=el('button','sb'+(mute?' off':''),mute?'Sin sonido':'Sonido');s.type='button';s.onclick=()=>{mute=!mute;try{localStorage.setItem('vm',mute?'1':'0')}catch(e){}render()};r.append(s);b.append(l,r);A.append(b)}
 function result(A){const L=S.last;if(!L)return;const o=1-mi,sec=el('div','sec');
  sec.append(el('div','turn',L.loser===null?'Empate exacto, nadie pierde vida':L.loser===mi?'Perdiste una vida':'Ganaste la ronda'));sec.lastChild.style.margin='0 0 12px';
@@ -198,7 +200,7 @@ function game(A,d){
  if(!play){result(A);
   if(st==='over'){A.append(el('div','turn',S.winner===mi?'Ganaste la partida':'Perdiste la partida'),btn('Nueva partida',again,'p full'));return}
   if(S.dealer===mi)A.append(btn('Repartir',()=>deal(),'p full'));else A.append(el('div','hint','Esperando que '+nm(S.dealer)+' reparta…'));
-  A.append(el('div','hint','Tienes '+S.lives[mi]+(S.lives[mi]===1?' vida':' vidas')+', '+nm(o)+' tiene '+S.lives[o]+'.'));return}
+  tip(A,'Tienes '+S.lives[mi]+(S.lives[mi]===1?' vida':' vidas')+', '+nm(o)+' tiene '+S.lives[o]+'.');return}
  if(my&&dec&&S.only!=null&&sel.c==null)sel.c=S.only;
  const dl=i=>d.deal?{an:'deal',d:i*70}:{};
  let s1=el('div','sec'+(!my?' act':''));s1.append(who(o,nm(o)));
@@ -212,9 +214,9 @@ function game(A,d){
  if(S.called!==null)A.append(el('div','hint',nm(S.called)+' llamó. Es la última jugada.'));
  if(!my){A.append(el('div','turn','Turno de '+nm(S.turn)));if(S.log)A.append(el('div','hint',S.log));return}
  A.append(el('div','turn','Tu turno'));
- if(!dec&&S.tn===0){A.append(el('div','hint','Toca una carta del centro para destaparla.'),btn('Destapar carta',()=>act('flip'),'p full'));}
- else if(!dec)A.append(el('div','hint','Destapa las 4 cartas que quedan.'),btn('Destapar las 4 restantes',()=>act('reveal'),'p full'));
- else{A.append(el('div','hint',S.only!=null?'Déjala en el centro o cámbiala por una de tu mano.':'Cambia una carta del centro por una tuya, pasa o llama.'));
+ if(!dec&&S.tn===0){tip(A,'Toca una carta del centro para destaparla.');A.append(btn('Destapar carta',()=>act('flip'),'p full'))}
+ else if(!dec){tip(A,'Destapa las 4 cartas que quedan.');A.append(btn('Destapar las 4 restantes',()=>act('reveal'),'p full'))}
+ else{tip(A,S.only!=null?'Déjala en el centro o cámbiala por una de tu mano.':'Cambia una carta del centro por una tuya, pasa o llama.');
   const b=btn('Cambiar',()=>act('swap'),'p full');if(sel.c==null||sel.h==null)b.disabled=true;
   const p=btn(S.only!=null?'Dejarla':'Pasar',()=>act('pass'));A.append(b,p)}
  A.append(btn('Llamar',()=>act('call'),(dec?'':' full')));
