@@ -43,7 +43,7 @@ input.code{font-size:26px;letter-spacing:.4em;text-align:center;font-variant-num
 <div id="app"></div>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
-const CAT=['Carta alta','Par','Dos pares','Tercia','Corrida','Color','Full','Póker','Flor corrida','Flor imperial','Quintilla'];
+const CAT=['Carta alta','Par','Doble Par','Trio','Escalera','Color','Full','Póker','Escalera de color','Escalera Real','RePoker'];
 const SU='♣♦♥♠',rk=c=>c%13+2,su=c=>Math.floor(c/13),rn=r=>({11:'J',12:'Q',13:'K',14:'A'}[r]||r);
 const adv=w=>w===13?14:w===14?2:w+1;
 let S=null,prev=null,me=null,mi=-1,sel={h:null,c:null},peer=null,conn=null,room=null,myName='',mute=false,hints=true;
