@@ -171,7 +171,7 @@ function sounds(d){if(!prev)return;
  if(prev.called===null&&S.called!==null&&S.called!==undefined)return SFX.call();
  if(S.stage==='play'&&S.turn===mi&&prev.turn!==S.turn)SFX.turn()}
 function lobby(A){
- A.append(el('h1','','La Viuda'),el('p','sub','Cartas para dos, cada uno desde su celular.'));
+ A.append(el('h1','','Viuda'),el('p','sub','Una version mas simplificada, por Juanjoo.'));
  if(ui.mode==='conn'){const p=el('p');p.append(el('span','dot pulse'),'Conectando…');A.append(p);return}
  if(ui.mode==='wait'){const code=room.slice(6);
   A.append(el('div','mu','Código de tu sala'),el('div','code-big',code));
