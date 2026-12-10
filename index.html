@@ -134,7 +134,8 @@ function create(){
  peer.on('error',e=>{room=null;ui.mode='home';ui.err='No se pudo crear la sala ('+e.type+'). Intenta de nuevo.';render()});
  render()
 }
-function fail(e){if(S)return;try{peer&&peer.destroy()}catch(x){}ui.mode='join';ui.err='No se pudo conectar ('+e.type+'). Revisa el código y que la otra persona tenga la sala abierta.';render()}
+function fail(e){if(S)return;clearTimeout(jt);try{peer&&peer.destroy()}catch(x){}ui.mode='join';ui.err='No se pudo conectar ('+e.type+'). Revisa el código y que la otra persona tenga la sala abierta.';render()}
+let jt=null;
 function joinRoom(){
  const cd=(ui.code||'').trim();
  if(!/^[0-9]{6}$/.test(cd)){ui.err='Escribe el código de 6 números.';render();return}
@@ -142,7 +143,7 @@ function joinRoom(){
  peer=new Peer();
  peer.on('open',()=>{wire(peer.connect('viuda-'+cd,{reliable:true}))});
  peer.on('error',fail);
- setTimeout(()=>{if(!S&&ui.mode==='conn')fail({type:'timeout'})},12000)
+ clearTimeout(jt);jt=setTimeout(()=>{if(!S&&ui.mode==='conn')fail({type:'timeout'})},25000)
 }
 /* interfaz */
 function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
@@ -171,15 +172,15 @@ function sounds(d){if(!prev)return;
  if(prev.called===null&&S.called!==null&&S.called!==undefined)return SFX.call();
  if(S.stage==='play'&&S.turn===mi&&prev.turn!==S.turn)SFX.turn()}
 function lobby(A){
- A.append(el('h1','','Viuda'),el('p','sub','Una version mas simplificada, por Juanjoo.'));
- if(ui.mode==='conn'){const p=el('p');p.append(el('span','dot pulse'),'Conectando…');A.append(p);return}
+ A.append(el('h1','','Viuda'),el('p','sub','Una versión más simplificada, por Juanjoo.'));
+ if(ui.mode==='conn'){const p=el('p');p.append(el('span','dot pulse'),'Conectando…');A.append(p,btn('Cancelar',()=>{clearTimeout(jt);try{peer&&peer.destroy()}catch(e){}ui.err='';ui.mode=me==='host'?'home':'join';room=null;render()},'full'));return}
  if(ui.mode==='wait'){const code=room.slice(6);
   A.append(el('div','mu','Código de tu sala'),el('div','code-big',code));
   const p=el('p','mu');p.append(el('span','dot pulse'),'Esperando a que se una tu pareja');A.append(p);
   const cp=()=>{try{navigator.clipboard.writeText(code)}catch(e){}};
   A.append(btn('Compartir',()=>{const t='Juguemos La Viuda: '+location.href.split('#')[0]+' Código: '+code;if(navigator.share)navigator.share({text:t}).catch(()=>{});else{try{navigator.clipboard.writeText(t)}catch(e){}}},'p'),btn('Copiar código',cp));return}
  const n=el('input');n.placeholder='Tu nombre';n.maxLength=20;n.value=ui.name;n.oninput=()=>ui.name=n.value;A.append(n);
- if(ui.mode==='join'){const c=el('input','code');c.placeholder='000000';c.inputMode='numeric';c.maxLength=6;c.value=ui.code;c.oninput=()=>ui.code=c.value.replace(/\D/g,'');A.append(c,btn('Unirme',joinRoom,'p full'),btn('Volver',()=>{ui.mode='home';ui.err='';render()},'full'))}
+ if(ui.mode==='join'){const c=el('input','code');c.placeholder='000000';c.inputMode='numeric';c.maxLength=6;c.value=ui.code;c.oninput=()=>ui.code=c.value.replace(/\D/g,'');A.append(c,btn(ui.err?'Reintentar':'Unirme',joinRoom,'p full'),btn('Volver',()=>{ui.mode='home';ui.err='';render()},'full'))}
  else A.append(btn('Crear sala',create,'p full'),btn('Unirme con un código',()=>{ui.mode='join';ui.err='';render()},'full'));
  if(ui.err)A.append(el('div','err',ui.err));
  const r=el('button','link',ui.rules?'Ocultar reglas':'Cómo se juega');r.type='button';r.onclick=()=>{ui.rules=!ui.rules;render()};A.append(r);
