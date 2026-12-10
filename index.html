@@ -87,7 +87,7 @@ function again(){if(me==='guest'){if(conn&&conn.open)conn.send({type:'again'});r
 function act(t,player=mi,chosen=sel){
  if(me==='guest'){if(conn&&conn.open)conn.send({type:'action',action:t,selection:{h:sel.h,c:sel.c}});return}
  if(!S||S.stage!=='play'||S.turn!==player)return;
- const s=cl(),p=player,h=chosen||{h:null,c:null};let m,end=1;
+ const s=cl(),p=player,h=chosen||{h:null,c:null};let m,end=1,pen=false;
  if(t==='flip'){
   if(s.step!=='reveal'||s.tn!==0||!Number.isInteger(h.c)||h.c<0||h.c>4||s.up[h.c])return;
   s.up[h.c]=true;s.only=h.c;s.step='decide';m='destapó una carta';end=0
@@ -96,19 +96,28 @@ function act(t,player=mi,chosen=sel){
   s.up=s.up.map(()=>true);s.step='decide';s.only=null;m='destapó las 4 restantes';end=0
  }else if(t==='swap'){
   if(s.step!=='decide'||!Number.isInteger(h.h)||h.h<0||h.h>4||!Number.isInteger(h.c)||h.c<0||h.c>4||!s.up[h.c]||(s.only!==null&&s.only!==h.c))return;
-  const H=s.hands[p];[H[h.h],s.cv[h.c]]=[s.cv[h.c],H[h.h]];m='cambió una carta'
+  const H=s.hands[p];pen=rk(H[h.h])===s.wild;[H[h.h],s.cv[h.c]]=[s.cv[h.c],H[h.h]];m='cambió una carta'
+ }else if(t==='hand'){
+  if(s.step!=='reveal'||!s.up.some(x=>!x))return;
+  const old=s.hands[p];pen=old.some(c=>rk(c)===s.wild);s.hands[p]=s.cv;s.cv=old;s.up=[true,true,true,true,true];s.only=null;m='cambió su mano por las del centro'
  }else if(t==='pass'){
   if(s.step!=='decide')return;m='pasó'
  }else if(t==='call'){
-  if(s.step!=='decide')return;s.called=p;m='llamó'
+  if(s.step!=='decide'||s.called!==null)return;s.called=p;m='llamó'
  }else return;
  sel={h:null,c:null};s.log=nm(p)+' '+m;
- if(end){if(s.called!==null&&s.called!==p)showdown(s);else{s.turn=1-p;s.tn++;s.step=s.tn<2?'reveal':'decide';s.only=null}}
+ if(pen){penalize(s,p);save(s);return}
+ if(end){if(s.called!==null&&s.called!==p)showdown(s);else{s.turn=1-p;s.tn++;s.step=s.tn<2&&s.up.some(x=>!x)?'reveal':'decide';s.only=null}}
  save(s)
 }
+function penalize(s,p){const e=[ev(s.hands[0],s.wild),ev(s.hands[1],s.wild)];
+ s.last={hands:s.hands,cat:[e[0][0],e[1][0]],loser:p,wild:s.wild,pen:1};s.dealer=1-s.dealer;s.stage='ready';s.log='';
+ s.lives[p]--;if(s.lives[p]===0){s.stage='over';s.winner=1-p}}
 function showdown(s){const e=[ev(s.hands[0],s.wild),ev(s.hands[1],s.wild)],c=cmp(e[0],e[1]);
  const L=c===0?null:c<0?0:1;s.last={hands:s.hands,cat:[e[0][0],e[1][0]],loser:L,wild:s.wild};s.dealer=1-s.dealer;s.stage='ready';s.log='';
  if(L!==null){s.lives[L]--;if(s.lives[L]===0){s.stage='over';s.winner=1-L}}}
+/* red */
+// Pega aquí la URL de credenciales TURN de Metered (termina en /api/v1/turn/credentials?apiKey=...). Si la dejas vacía, solo se usa conexión directa.
 const TURN_URL='https://justjuanjoo28.metered.live/api/v1/turn/credentials?apiKey=0e7b7f3bd5b6630aea9763b620962c770e73';
 async function mkPeer(id){
  let ice=[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:global.stun.twilio.com:3478'}];
@@ -170,7 +179,7 @@ function diff(){const d={deal:false,fc:[],pc:[],ph:[],po:[]};
  return d}
 function sounds(d){if(!prev)return;
  if(d.deal)return SFX.deal();
- if(prev.stage==='play'&&(S.stage==='ready'||S.stage==='over')){if(S.stage==='over')return S.winner===mi?SFX.win():SFX.lose();return S.last.loser===null?SFX.tie():S.last.loser===mi?SFX.lose():SFX.win()}
+ if(prev.stage==='play'&&(S.stage==='ready'||S.stage==='over')){if(S.stage==='over')return S.winner===mi?SFX.win():SFX.lose();return !S.last||S.last.loser===null?SFX.tie():S.last.loser===mi?SFX.lose():SFX.win()}
  if(d.fc.length)return SFX.flip();
  if(d.pc.length||d.ph.length||d.po.length)return SFX.swap();
  if(prev.called===null&&S.called!==null&&S.called!==undefined)return SFX.call();
@@ -188,16 +197,17 @@ function lobby(A){
  else A.append(btn('Crear sala',create,'p full'),btn('Unirme con un código',()=>{ui.mode='join';ui.err='';render()},'full'));
  if(ui.err)A.append(el('div','err',ui.err));
  const r=el('button','link',ui.rules?'Ocultar reglas':'Cómo se juega');r.type='button';r.onclick=()=>{ui.rules=!ui.rules;render()};A.append(r);
- if(ui.rules){const u=el('ol','rules');['Cada uno recibe 5 cartas y hay 5 más en el centro, boca abajo.','El comodín vale como cualquier carta. Cambia cada ronda: A, 2, 3… K, y vuelve a A.','Armen la mejor mano de póker. En tu turno cambias una carta tuya por una del centro, o pasas.','Quien no repartió destapa una carta del centro. Quien repartió destapa las 4 restantes.','Cuando creas tener la mejor mano, llama. El otro juega un último turno y se muestran las manos.','La mano más baja pierde una vida. Cada uno tiene 3.'].forEach(t=>u.append(el('li','',t)));A.append(u)}
+ if(ui.rules){const u=el('ol','rules');['Cada uno recibe 5 cartas y hay 5 más en el centro, boca abajo.','El comodín vale como cualquier carta. Cambia cada ronda: A, 2, 3… K, y vuelve a A.','Armen la mejor mano de póker. En tu turno cambias una carta tuya por una del centro, o pasas.','Quien no repartió destapa una carta del centro. Quien repartió destapa las 4 restantes.','Cuando creas tener la mejor mano, llama. El otro juega un último turno, sin poder llamar, y se muestran las manos.','Mientras queden cartas sin destapar en el centro, puedes cambiar tu mano completa por las del centro.','No botes el comodín al centro: pierdes una vida y se pasa a la siguiente ronda.','La mano más baja pierde una vida. Cada uno tiene 3.'].forEach(t=>u.append(el('li','',t)));A.append(u)}
 }
 function tip(A,t){if(hints)A.append(el('div','hint',t))}
 function bar(A){const b=el('div','bar'),l=el('div','wc'),r=el('div','br');
- if(S.round<=1){l.append(el('span','','Comodín'),el('b','',rn(S.wild)));r.append(el('span','mu','Ronda 1'))}
+ if(S.round<=1)l.append(el('span','','Comodín'),el('b','',rn(S.wild)));
+ r.append(el('span','mu','Ronda '+Math.max(S.round,1)));
  const h=el('button','sb'+(hints?'':' off'),'Pistas');h.type='button';h.onclick=()=>{hints=!hints;try{localStorage.setItem('vh',hints?'1':'0')}catch(e){}render()};r.append(h);
  const s=el('button','sb'+(mute?' off':''),mute?'Sin sonido':'Sonido');s.type='button';s.onclick=()=>{mute=!mute;try{localStorage.setItem('vm',mute?'1':'0')}catch(e){}render()};r.append(s);b.append(l,r);A.append(b)}
 function result(A){const L=S.last;if(!L)return;const o=1-mi,sec=el('div','sec');
- sec.append(el('div','turn',L.loser===null?'Empate exacto, nadie pierde vida':L.loser===mi?'Perdiste una vida':'Ganaste la ronda'));sec.lastChild.style.margin='0 0 12px';
- [o,mi].forEach(i=>{const w=el('div','who',(i===mi?'Tú':nm(i))+': '+CAT[L.cat[i]]);sec.append(w);const r=el('div','row');L.hands[i].forEach(c=>r.append(card(c,{sm:1,wd:L.wild})));sec.append(r);r.style.marginBottom='12px'});
+ sec.append(el('div','turn',L.pen?(L.loser===mi?'Botaste el comodín. Pierdes una vida':nm(L.loser)+' botó el comodín y pierde una vida'):L.loser===null?'Empate exacto, nadie pierde vida':L.loser===mi?'Perdiste una vida':'Ganaste la ronda'));sec.lastChild.style.margin='0 0 12px';
+ [o,mi].forEach(i=>{const w=el('div','who',(i===mi?'Tú':nm(i))+(L.pen?'':': '+CAT[L.cat[i]]));sec.append(w);const r=el('div','row');L.hands[i].forEach(c=>r.append(card(c,{sm:1,wd:L.wild})));sec.append(r);r.style.marginBottom='12px'});
  A.append(sec)}
 function game(A,d){
  const o=1-mi,st=S.stage,play=st==='play',my=S.turn===mi,dec=S.step==='decide';
@@ -219,12 +229,12 @@ function game(A,d){
  if(S.called!==null)A.append(el('div','hint',nm(S.called)+' llamó. Es la última jugada.'));
  if(!my){A.append(el('div','turn','Turno de '+nm(S.turn)));if(S.log)A.append(el('div','hint',S.log));return}
  A.append(el('div','turn','Tu turno'));
- if(!dec&&S.tn===0){tip(A,'Toca una carta del centro para destaparla.');A.append(btn('Destapar carta',()=>act('flip'),'p full'))}
- else if(!dec){tip(A,'Destapa las 4 cartas que quedan.');A.append(btn('Destapar las 4 restantes',()=>act('reveal'),'p full'))}
- else{tip(A,S.only!=null?'Déjala en el centro o cámbiala por una de tu mano.':'Cambia una carta del centro por una tuya, pasa o llama.');
+ if(!dec&&S.tn===0){tip(A,'Toca una carta del centro para destaparla, o cambia tu mano por las del centro.');A.append(btn('Destapar carta',()=>act('flip'),'p full'),btn('Cambiar mano',()=>act('hand'),'full'))}
+ else if(!dec){tip(A,'Destapa las cartas que quedan, o cambia tu mano por las del centro.');A.append(btn('Destapar las 4 restantes',()=>act('reveal'),'p full'),btn('Cambiar mano',()=>act('hand'),'full'))}
+ else{tip(A,S.called!==null?'Es tu última jugada: cambia una carta o pasa. Ya no puedes llamar.':S.only!=null?'Déjala en el centro o cámbiala por una de tu mano.':'Cambia una carta del centro por una tuya, pasa o llama.');
   const b=btn('Cambiar',()=>act('swap'),'p full');if(sel.c==null||sel.h==null)b.disabled=true;
   const p=btn(S.only!=null?'Dejarla':'Pasar',()=>act('pass'));A.append(b,p)}
- A.append(btn('Llamar',()=>act('call'),(dec?'':' full')));
+ if(dec&&S.called===null)A.append(btn('Llamar',()=>act('call')));
  if(!dec&&S.tn===0){const x=A.querySelectorAll('.btn');x.forEach(z=>{if(z.textContent==='Destapar carta'&&sel.c==null)z.disabled=true})}
 }
 function render(){const A=document.getElementById('app');A.textContent='';
