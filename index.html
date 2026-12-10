@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>La Viuda — Multijugador</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f4ef;--fg:#1d1d1b;--cd:#fff;--ac:#1f6f4a;--mu:#6b6b66;--rd:#c0392b;--bd:#d8d4c8;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#16201b;--fg:#eee;--cd:#25302a;--ac:#3fae7a;--mu:#9ab;--rd:#ff7b6b;--bd:#3a4a41}}
+:root[data-theme=dark]{--bg:#16201b;--fg:#eee;--cd:#25302a;--ac:#3fae7a;--mu:#9ab;--rd:#ff7b6b;--bd:#3a4a41}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif;padding:14px;max-width:520px;margin:auto}
+h1{font-size:20px;margin:0 0 8px}.bar{display:flex;justify-content:space-between;gap:8px;font-size:14px;margin-bottom:10px}
+.pill{background:var(--cd);border:1px solid var(--bd);border-radius:10px;padding:6px 10px;flex:1}
+.lbl{font-size:12px;color:var(--mu);margin:12px 0 4px}.row{display:flex;gap:6px}
+.c{flex:1;max-width:64px;aspect-ratio:.72;background:var(--cd);border:2px solid var(--bd);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;color:var(--fg);padding:0}
+.c.r{color:var(--rd)}.c.w{outline:2px dashed var(--ac)}.c.b{background:var(--ac);border-color:var(--ac);color:#fff}.c.s{border-color:var(--ac);transform:translateY(-6px)}
+button.a{background:var(--ac);color:#fff;border:0;border-radius:10px;padding:12px 14px;font-size:15px;margin:4px 4px 0 0}button.a:disabled{opacity:.4}
+button.g{background:var(--cd);color:var(--fg);border:1px solid var(--bd)}
+input{font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--cd);color:var(--fg);width:100%;margin:6px 0}
+.log{font-size:14px;color:var(--mu);margin-top:10px}.big{font-size:18px;font-weight:600;margin:10px 0}
+</style></head><body>
+<h1>🃏 La Viuda</h1><div id="app"></div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const CAT=['Carta alta','Par','Dos pares','Tercia','Corrida','Color','Full','Póker','Flor corrida','Flor imperial','Quintilla'];
+const SU='♣♦♥♠',rk=c=>c%13+2,su=c=>Math.floor(c/13),rn=r=>({11:'J',12:'Q',13:'K',14:'A'}[r]||r);
+const adv=w=>w===13?14:w===14?2:w+1;
+const esc=t=>String(t).replace(/[&<>"']/g,m=>'&#'+m.charCodeAt(0)+';');
+let S=null,me=null,mi=-1,sel={h:null,c:null},peer=null,conn=null,room=null,myName='';
+function ev(h,wr){
+ let w=0,n=[];h.forEach(c=>rk(c)===wr?w++:n.push(c));
+ const cnt={};n.forEach(c=>cnt[rk(c)]=(cnt[rk(c)]||0)+1);
+ let g=Object.entries(cnt).map(([r,k])=>[+r,k]).sort((a,b)=>b[1]-a[1]||b[0]-a[0]);
+ if(!g.length)g=[[14,0]];g[0]=[g[0][0],g[0][1]+w];
+ const fl=new Set(n.map(su)).size<=1;let st=0;
+ if(Object.keys(cnt).length===n.length)for(let t=14;t>=5;t--){if(n.every(c=>{let r=rk(c);if(t===5&&r===14)r=1;return r<=t&&r>t-5})){st=t;break}}
+ const k=g[0][1],k2=g[1]?g[1][1]:0;
+ let cat=k>=5?10:st&&fl?(st===14?9:8):k===4?7:k===3&&k2===2?6:fl?5:st?4:k===3?3:k===2&&k2===2?2:k===2?1:0;
+ const tb=st&&[4,8,9].includes(cat)?[st]:g.map(x=>x[0]);
+ return[cat,...tb,0,0,0,0,0].slice(0,6);
+}
+const cmp=(a,b)=>{for(let i=0;i<6;i++){const d=(a[i]||0)-(b[i]||0);if(d)return d}return 0};
+const cl=()=>JSON.parse(JSON.stringify(S));
+const save=s=>{S=s;render();if(me==='host'&&conn&&conn.open)conn.send({type:'state',state:s})};
+const nm=i=>S.seats[i]?S.seats[i].name:'?';
+function cardEl(c,o={}){const b=document.createElement('button');b.className='c'+(o.down?' b':'')+(!o.down&&(su(c)===1||su(c)===2)?' r':'')+(o.sel?' s':'')+(!o.down&&rk(c)===S.wild?' w':'');
+ b.textContent=o.down?'🂠':rn(rk(c))+SU[su(c)];if(o.on)b.onclick=o.on;else b.disabled=true;return b}
+function rowOf(cards,o){const d=document.createElement('div');d.className='row';cards.forEach((c,i)=>d.append(cardEl(c,o&&o(i))));return d}
+function lbl(t){const d=document.createElement('div');d.className='lbl';d.textContent=t;return d}
+function btn(t,f,g,dis){const b=document.createElement('button');b.className='a'+(g?' g':'');b.textContent=t;b.onclick=f;b.disabled=!!dis;return b}
+function say(t,c){const d=document.createElement('div');d.className=c||'log';d.textContent=t;return d}
+function fresh(seats){return{stage:'lobby',seats:seats||[],lives:[3,3],round:0,wild:Math.floor(Math.random()*13)+2,dealer:0,last:null,log:''}}
+function deal(player=mi){
+ if(me==='guest'){if(conn&&conn.open)conn.send({type:'deal'});return}
+ if(!S||S.stage!=='ready'||S.dealer!==player)return;
+ const s=cl(),d=[...Array(52).keys()];
+ for(let i=51;i>0;i--){const j=Math.floor(Math.random()*(i+1));[d[i],d[j]]=[d[j],d[i]]}
+ s.hands=[d.slice(0,5),d.slice(5,10)];s.cv=d.slice(10,15);s.up=[false,false,false,false,false];s.stage='play';s.turn=1-s.dealer;s.tn=0;s.step='reveal';s.only=null;s.called=null;
+ s.round++;if(s.round>1)s.wild=adv(s.wild);s.log='Ronda '+s.round+'. Empieza '+nm(s.turn);save(s)
+}
+function act(t,player=mi,chosen=sel){
+ if(me==='guest'){if(conn&&conn.open)conn.send({type:'action',action:t,selection:{h:sel.h,c:sel.c}});return}
+ if(!S||S.stage!=='play'||S.turn!==player)return;
+ const s=cl(),p=player,h=chosen||{h:null,c:null};let m,end=1;
+ if(t==='flip'){
+  if(s.step!=='reveal'||s.tn!==0||!Number.isInteger(h.c)||h.c<0||h.c>4||s.up[h.c])return;
+  s.up[h.c]=true;s.only=h.c;s.step='decide';m='destapó una carta';end=0
+ }else if(t==='reveal'){
+  if(s.step!=='reveal'||s.tn===0)return;
+  s.up=s.up.map(()=>true);s.step='decide';s.only=null;m='destapó las 4 restantes';end=0
+ }else if(t==='swap'){
+  if(s.step!=='decide'||!Number.isInteger(h.h)||h.h<0||h.h>4||!Number.isInteger(h.c)||h.c<0||h.c>4||!s.up[h.c]||(s.only!==null&&s.only!==h.c))return;
+  const H=s.hands[p];[H[h.h],s.cv[h.c]]=[s.cv[h.c],H[h.h]];m='cambió una carta'
+ }else if(t==='pass'){
+  if(s.step!=='decide')return;m='pasó'
+ }else if(t==='call'){
+  if(s.step!=='decide')return;s.called=p;m='llamó'
+ }else return;
+ sel={h:null,c:null};s.log=nm(p)+' '+m;
+ if(end){if(s.called!==null&&s.called!==p)showdown(s);else{s.turn=1-p;s.tn++;s.step=s.tn<2?'reveal':'decide';s.only=null}}
+ save(s)
+}
+function showdown(s){const e=[ev(s.hands[0],s.wild),ev(s.hands[1],s.wild)],c=cmp(e[0],e[1]);
+ const L=c===0?null:c<0?0:1;s.last={hands:s.hands,cat:[e[0][0],e[1][0]],loser:L,wild:s.wild};s.dealer=1-s.dealer;s.stage='ready';s.log='';
+ if(L!==null){s.lives[L]--;if(s.lives[L]===0){s.stage='over';s.winner=1-L}}}
+const nmv=()=>document.getElementById('nm').value.trim().slice(0,20)||'Jugador';
+function wire(c){
+ conn=c;
+ c.on('open',()=>{
+  if(me==='guest')c.send({type:'hello',name:myName});
+  else if(S)c.send({type:'state',state:S});
+ });
+ c.on('data',d=>{
+  if(!d||typeof d!=='object')return;
+  if(me==='host'){
+   if(d.type==='hello'){
+    if(S&&S.seats&&S.seats.length===2)return;
+    const x=fresh([{id:'host',name:myName},{id:'guest',name:String(d.name||'Invitado').slice(0,20)}]);
+    x.stage='ready';save(x);return
+   }
+   if(d.type==='action'&&S&&S.seats&&S.seats.length===2){
+    act(d.action,1,d.selection||{h:null,c:null});return
+   }
+   if(d.type==='deal'&&S&&S.dealer===1&&S.stage==='ready'){deal(1);return}
+  }else if(me==='guest'&&d.type==='state'&&d.state){
+   S=d.state;sel={h:null,c:null};render()
+  }
+ });
+ c.on('close',()=>document.getElementById('app').prepend(say('Se desconectó el otro jugador. Si la conexión se perdió, recarguen y creen una sala nueva.','big')));
+ c.on('error',e=>console.error('Error PeerJS:',e))
+}
+function create(){
+ myName=nmv();me='host';room='viuda-'+String(Math.floor(100000+Math.random()*900000));
+ peer=new Peer(room);
+ peer.on('open',()=>render());
+ peer.on('connection',wire);
+ peer.on('error',e=>{room=null;alert('Error al crear la sala: '+e.type+'. Intenta crearla de nuevo.');render()});
+ render()
+}
+function joinRoom(){
+ const cd=document.getElementById('cd').value.trim();
+ if(!/^\\d{6}$/.test(cd)){alert('Introduce el código de 6 números.');return}
+ myName=nmv();me='guest';peer=new Peer();
+ peer.on('open',()=>{
+  const c=peer.connect('viuda-'+cd,{reliable:true});
+  wire(c)
+ });
+ peer.on('error',e=>alert('No se pudo conectar: '+e.type+'. Comprueba el código y que el anfitrión siga conectado.'))
+}
+function render(){const A=document.getElementById('app');A.textContent='';
+ if(!S){A.append(say('Juego para dos, cada uno desde su celular.','big'));
+  if(room){A.append(say('Sala: '+room.slice(6)+'. Pásale este código y espera…','big'));return}
+  A.insertAdjacentHTML('beforeend','<input id="nm" placeholder="Tu nombre" maxlength="20"><input id="cd" placeholder="Código de sala (6 números)" inputmode="numeric" maxlength="6">');
+  A.append(btn('Crear sala',create));A.append(btn('Unirme',joinRoom,1));return}
+ mi=S.seats.findIndex(x=>x.id===me);
+ if(mi<0){A.append(say('La mesa ya está llena (2 jugadores).','big'));return}
+ const o=1-mi,st=S.stage;
+ const bar=document.createElement('div');bar.className='bar';
+ [[mi,'Tú'],[o,nm(o)]].forEach(([i,t])=>{const p=document.createElement('div');p.className='pill';p.textContent=t+': '+'♥'.repeat(S.lives[i])+(S.lives[i]?'':'—');bar.append(p)});
+ const w=document.createElement('div');w.className='pill';w.textContent='Comodín: '+rn(S.wild)+(S.round?' · Ronda '+S.round:' (se estrena en la ronda 1)');bar.append(w);A.append(bar);
+ if(S.last&&st!=='play'){const L=S.last;A.append(lbl('Última ronda (comodín '+rn(L.wild)+')'));
+  [o,mi].forEach(i=>{A.append(say((i===mi?'Tú':nm(i))+': '+CAT[L.cat[i]]+(L.loser===i?'  ← perdió una vida':'')));A.append(rowOf(L.hands[i],()=>({})))});
+  A.append(say(L.loser===null?'Empate exacto: nadie pierde vida.':(L.loser===mi?'Perdiste una vida.':'Ganaste la ronda.'),'big'))}
+ if(st==='over'){A.append(say('🏆 Ganó '+nm(S.winner),'big'));A.append(btn('Nueva partida',()=>save({...fresh(S.seats),stage:'ready'})));return}
+ if(st==='ready'){if(S.dealer===mi)A.append(btn('Repartir',deal));else A.append(say('Esperando que '+nm(S.dealer)+' reparta…'));return}
+ const my=S.turn===mi,dec=S.step==='decide';
+ if(my&&dec&&S.only!=null&&sel.c==null)sel.c=S.only;
+ A.append(lbl(nm(o)));A.append(rowOf(S.hands[o],()=>({down:1})));
+ A.append(lbl('Centro'));
+ A.append(rowOf(S.cv,i=>{const up=S.up[i];if(!up)return{down:1,sel:sel.c===i,on:my&&S.step==='reveal'&&S.tn===0?()=>{sel.c=sel.c===i?null:i;render()}:null};
+  return{sel:sel.c===i,on:my&&dec&&(S.only==null||S.only===i)?()=>{sel.c=sel.c===i?null:i;render()}:null}}));
+ A.append(lbl('Tu mano'));A.append(rowOf(S.hands[mi],i=>({sel:sel.h===i,on:my&&dec?()=>{sel.h=sel.h===i?null:i;render()}:null})));
+ if(S.called!==null)A.append(say(nm(S.called)+' llamó: es la última jugada.'));
+ if(my){A.append(lbl('Tu turno'));
+  if(!dec&&S.tn===0)A.append(btn('Destapar carta',()=>act('flip'),0,sel.c==null));
+  else if(!dec)A.append(btn('Destapar las 4 restantes',()=>act('reveal')));
+  else{A.append(btn('Cambiar',()=>act('swap'),0,sel.c==null||sel.h==null));A.append(btn(S.only!=null?'Dejarla':'Pasar',()=>act('pass'),1))}
+  A.append(btn('Llamar',()=>act('call'),1))}
+ else A.append(say('Turno de '+nm(S.turn)+'…','big'));
+ if(S.log)A.append(say(S.log));
+}
+render();
+</script></body></html>
