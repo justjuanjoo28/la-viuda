@@ -109,7 +109,11 @@ function act(t,player=mi,chosen=sel){
 function showdown(s){const e=[ev(s.hands[0],s.wild),ev(s.hands[1],s.wild)],c=cmp(e[0],e[1]);
  const L=c===0?null:c<0?0:1;s.last={hands:s.hands,cat:[e[0][0],e[1][0]],loser:L,wild:s.wild};s.dealer=1-s.dealer;s.stage='ready';s.log='';
  if(L!==null){s.lives[L]--;if(s.lives[L]===0){s.stage='over';s.winner=1-L}}}
-/* red */
+const TURN_URL='https://justjuanjoo28.metered.live/api/v1/turn/credentials?apiKey=0e7b7f3bd5b6630aea9763b620962c770e73';
+async function mkPeer(id){
+ let ice=[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:global.stun.twilio.com:3478'}];
+ if(TURN_URL){try{const r=await fetch(TURN_URL),j=await r.json();if(Array.isArray(j))ice=j.concat(ice)}catch(e){console.warn('No se pudo cargar TURN',e)}}
+ const o={config:{iceServers:ice}};return id?new Peer(id,o):new Peer(o)}
 function wire(c){
  conn=c;
  c.on('open',()=>{if(me==='guest')c.send({type:'hello',name:myName});else if(S)c.send({type:'state',state:S})});
@@ -126,9 +130,9 @@ function wire(c){
  c.on('error',e=>console.error('Error PeerJS:',e))
 }
 const keepName=()=>{myName=(ui.name||'').trim().slice(0,20)||'Jugador';try{localStorage.setItem('vn',myName)}catch(e){}};
-function create(){
+async function create(){
  keepName();me='host';ui.err='';ui.mode='conn';room='viuda-'+String(Math.floor(100000+Math.random()*900000));
- peer=new Peer(room);
+ render();peer=await mkPeer(room);
  peer.on('open',()=>{ui.mode='wait';render()});
  peer.on('connection',wire);
  peer.on('error',e=>{room=null;ui.mode='home';ui.err='No se pudo crear la sala ('+e.type+'). Intenta de nuevo.';render()});
@@ -136,14 +140,14 @@ function create(){
 }
 function fail(e){if(S)return;clearTimeout(jt);try{peer&&peer.destroy()}catch(x){}ui.mode='join';ui.err='No se pudo conectar ('+e.type+'). Revisa el código y que la otra persona tenga la sala abierta.';render()}
 let jt=null;
-function joinRoom(){
+async function joinRoom(){
  const cd=(ui.code||'').trim();
  if(!/^[0-9]{6}$/.test(cd)){ui.err='Escribe el código de 6 números.';render();return}
  keepName();me='guest';ui.err='';ui.mode='conn';render();
- peer=new Peer();
+ clearTimeout(jt);jt=setTimeout(()=>{if(!S&&ui.mode==='conn')fail({type:'timeout'})},25000);
+ peer=await mkPeer();
  peer.on('open',()=>{wire(peer.connect('viuda-'+cd,{reliable:true}))});
- peer.on('error',fail);
- clearTimeout(jt);jt=setTimeout(()=>{if(!S&&ui.mode==='conn')fail({type:'timeout'})},25000)
+ peer.on('error',fail)
 }
 /* interfaz */
 function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
@@ -172,7 +176,7 @@ function sounds(d){if(!prev)return;
  if(prev.called===null&&S.called!==null&&S.called!==undefined)return SFX.call();
  if(S.stage==='play'&&S.turn===mi&&prev.turn!==S.turn)SFX.turn()}
 function lobby(A){
- A.append(el('h1','','Viuda'),el('p','sub','Una versión más simplificada, por Juanjoo.'));
+ A.append(el('h1','','Viuda'),el('p','sub','Una versión más simpificada, por Juanjoo'));
  if(ui.mode==='conn'){const p=el('p');p.append(el('span','dot pulse'),'Conectando…');A.append(p,btn('Cancelar',()=>{clearTimeout(jt);try{peer&&peer.destroy()}catch(e){}ui.err='';ui.mode=me==='host'?'home':'join';room=null;render()},'full'));return}
  if(ui.mode==='wait'){const code=room.slice(6);
   A.append(el('div','mu','Código de tu sala'),el('div','code-big',code));
