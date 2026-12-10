@@ -139,7 +139,7 @@ function render(){const A=document.getElementById('app');A.textContent='';
   [o,mi].forEach(i=>{A.append(say((i===mi?'Tú':nm(i))+': '+CAT[L.cat[i]]+(L.loser===i?'  ← perdió una vida':'')));A.append(rowOf(L.hands[i],()=>({})))});
   A.append(say(L.loser===null?'Empate exacto: nadie pierde vida.':(L.loser===mi?'Perdiste una vida.':'Ganaste la ronda.'),'big'))}
  if(st==='over'){A.append(say('🏆 Ganó '+nm(S.winner),'big'));A.append(btn('Nueva partida',()=>save({...fresh(S.seats),stage:'ready'})));return}
- if(st==='ready'){if(S.dealer===mi)A.append(btn('Repartir',deal));else A.append(say('Esperando que '+nm(S.dealer)+' reparta…'));return}
+ if(st==='ready'){if(S.dealer===mi)A.append(btn('Repartir',()=>deal()));else A.append(say('Esperando que '+nm(S.dealer)+' reparta…'));return}
  const my=S.turn===mi,dec=S.step==='decide';
  if(my&&dec&&S.only!=null&&sel.c==null)sel.c=S.only;
  A.append(lbl(nm(o)));A.append(rowOf(S.hands[o],()=>({down:1})));
