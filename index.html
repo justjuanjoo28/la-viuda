@@ -116,7 +116,7 @@ function create(){
 }
 function joinRoom(){
  const cd=document.getElementById('cd').value.trim();
- if(!/^\\d{6}$/.test(cd)){alert('Introduce el código de 6 números.');return}
+ if(!/^[0-9]{6}$/.test(cd)){alert('Introduce el código de 6 números.');return}
  myName=nmv();me='guest';peer=new Peer();
  peer.on('open',()=>{
   const c=peer.connect('viuda-'+cd,{reliable:true});
